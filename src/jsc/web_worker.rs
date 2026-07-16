@@ -1280,7 +1280,7 @@ impl WebWorker {
                 // is step 3 below).
                 rare.close_all_socket_groups(unsafe { &*vm_ptr });
             }
-// Stop cross-thread posters first: markTerminating() serializes
+            // Stop cross-thread posters first: markTerminating() serializes
             // with postTaskTo() on the contexts-map lock, so after this call
             // every task another thread has already enqueued is visible to the
             // drain below and no new one can land. teardownJSCVM() will call
