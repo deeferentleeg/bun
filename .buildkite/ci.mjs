@@ -173,6 +173,15 @@ const buildPlatforms = [
     features: ["docker"],
   },
   { os: "windows", arch: "aarch64", crossCompile: true, distro: "amazonlinux", release: "2023", features: ["docker"] },
+  {
+    os: "windows",
+    arch: "x64",
+    profile: "asan",
+    crossCompile: true,
+    distro: "amazonlinux",
+    release: "2023",
+    features: ["docker"],
+  },
 ];
 
 /**
@@ -203,6 +212,7 @@ const testPlatforms = [
   { os: "linux", arch: "x64", abi: "musl", baseline: true, distro: "alpine", release: "3.23", tier: "latest" },
   { os: "windows", arch: "x64", release: "2019", tier: "oldest" },
   { os: "windows", arch: "x64", release: "2019", baseline: true, tier: "oldest" },
+  { os: "windows", arch: "x64", release: "2019", profile: "asan", tier: "oldest" },
   { os: "windows", arch: "aarch64", release: "11", tier: "latest" },
 ];
 
@@ -438,9 +448,10 @@ function getRustAgent(platform, options) {
   // step runs on the same image/fleet as the windows cpp/link steps rather
   // than the shared alpine rust box. cargo build is wide — size for cores.
   if (os === "windows") {
-    return getEc2Agent(platform, options, {
-      instanceType: platform.arch === "aarch64" ? "c8g.4xlarge" : "c7i.4xlarge",
-    });
+    // ASAN doubles the IR — same rationale as the linux asan branch below.
+    const instanceType =
+      platform.profile === "asan" ? "r7i.4xlarge" : platform.arch === "aarch64" ? "c8g.4xlarge" : "c7i.4xlarge";
+    return getEc2Agent(platform, options, { instanceType });
   }
 
   // Linux (gnu/musl/android), FreeBSD, and macOS: cross-compile from one
@@ -477,8 +488,12 @@ function getTestAgent(platform, options) {
 
   // TODO: delete this block when we upgrade to mimalloc v3
   if (os === "windows") {
+    // ASAN needs ~1:8 shadow memory plus a 256 MB quarantine per process;
+    // the D4ds_v6's 16 GiB is too tight. E-series has 4× the RAM at the
+    // same vCPU (same rationale as the linux r-family asan branch below).
+    const instanceType = profile === "asan" ? "Standard_E4ds_v6" : getAzureVmSize(os, arch, "test");
     return getEc2Agent(platform, options, {
-      instanceType: getAzureVmSize(os, arch, "test"),
+      instanceType,
       cpuCount: 2,
       threadsPerCore: 1,
     });
